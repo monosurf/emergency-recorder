@@ -5,8 +5,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.result.contracts.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.notfallrecorder.databinding.ActivityMainBinding
 
@@ -14,19 +14,6 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var b: ActivityMainBinding
     private lateinit var prefs: Prefs
-
-    private val permLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { result ->
-        // POST_NOTIFICATIONS ist optional; Kamera + Mikro sind Pflicht.
-        val camOk = result[Manifest.permission.CAMERA] ?: hasPerm(Manifest.permission.CAMERA)
-        val micOk = result[Manifest.permission.RECORD_AUDIO] ?: hasPerm(Manifest.permission.RECORD_AUDIO)
-        if (camOk && micOk) {
-            startRecording()
-        } else {
-            b.status.text = "Kamera- und Mikrofon-Berechtigung nötig – Aufnahme nicht möglich."
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,11 +49,34 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun ensurePermissionsAndStart() {
-        val missing = requiredPermissions().any { !hasPerm(it) }
-        if (missing) permLauncher.launch(requiredPermissions()) else startRecording()
+        val missing = requiredPermissions().filter { !hasPerm(it) }
+        if (missing.isEmpty()) {
+            startRecording()
+        } else {
+            ActivityCompat.requestPermissions(this, missing.toTypedArray(), REQ_PERMS)
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQ_PERMS) return
+        // POST_NOTIFICATIONS ist optional; Kamera + Mikro sind Pflicht.
+        if (hasPerm(Manifest.permission.CAMERA) && hasPerm(Manifest.permission.RECORD_AUDIO)) {
+            startRecording()
+        } else {
+            b.status.text = "Kamera- und Mikrofon-Berechtigung nötig – Aufnahme nicht möglich."
+        }
     }
 
     private fun startRecording() {
         startActivity(Intent(this, RecordingActivity::class.java))
+    }
+
+    companion object {
+        private const val REQ_PERMS = 101
     }
 }
