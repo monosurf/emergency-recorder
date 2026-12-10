@@ -3,11 +3,15 @@ package com.notfallrecorder
 import android.os.Bundle
 import android.widget.MediaController
 import android.widget.Toast
+import android.widget.VideoView
 import androidx.appcompat.app.AppCompatActivity
 import com.notfallrecorder.databinding.ActivityPlayerBinding
 import java.io.File
 
-/** Spielt einen lokal gespeicherten Clip ab (Bild + Ton). */
+/**
+ * Spielt einen Clip ab (Bild + Ton). Wird ein zweiter Pfad übergeben, laufen
+ * beide Clips gleichzeitig im geteilten Bildschirm (für den Beide-Kameras-Modus).
+ */
 class PlayerActivity : AppCompatActivity() {
 
     private lateinit var b: ActivityPlayerBinding
@@ -23,13 +27,29 @@ class PlayerActivity : AppCompatActivity() {
             finish()
             return
         }
+        val path2 = intent.getStringExtra(EXTRA_PATH2)?.takeIf { File(it).exists() }
 
-        val controller = MediaController(this)
-        controller.setAnchorView(b.video)
-        b.video.setMediaController(controller)
-        b.video.setVideoPath(path)
-        b.video.setOnPreparedListener { it.start() }
-        b.video.setOnErrorListener { _, _, _ ->
+        if (path2 == null) {
+            // Einzelwiedergabe mit Bedienleiste
+            val controller = MediaController(this)
+            controller.setAnchorView(b.video)
+            b.video.setMediaController(controller)
+            playLooping(b.video, path, loop = false)
+        } else {
+            // Doppelwiedergabe: beide Clips gleichzeitig, geteilter Bildschirm, in Schleife
+            b.video2.visibility = VideoView.VISIBLE
+            playLooping(b.video, path, loop = true)
+            playLooping(b.video2, path2, loop = true)
+        }
+    }
+
+    private fun playLooping(view: VideoView, path: String, loop: Boolean) {
+        view.setVideoPath(path)
+        view.setOnPreparedListener { mp ->
+            mp.isLooping = loop
+            view.start()
+        }
+        view.setOnErrorListener { _, _, _ ->
             Toast.makeText(this, "Wiedergabe-Fehler.", Toast.LENGTH_SHORT).show()
             true
         }
@@ -37,5 +57,6 @@ class PlayerActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_PATH = "path"
+        const val EXTRA_PATH2 = "path2"
     }
 }

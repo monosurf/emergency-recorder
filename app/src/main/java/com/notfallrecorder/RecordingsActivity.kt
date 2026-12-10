@@ -38,6 +38,26 @@ class RecordingsActivity : AppCompatActivity() {
         }
 
         b.deleteAll.setOnClickListener { confirmDeleteAll() }
+
+        b.dualPlay.setOnClickListener { playBothCameras() }
+    }
+
+    private fun playBothCameras() {
+        val back = files.firstOrNull { RecordingStore.facingOf(it) == "back" }
+        val front = files.firstOrNull { RecordingStore.facingOf(it) == "front" }
+        if (back == null || front == null) {
+            Toast.makeText(
+                this,
+                "Dafür braucht es je einen Rück- und einen Front-Clip (Kameramodus \"Beide\").",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        startActivity(
+            Intent(this, PlayerActivity::class.java)
+                .putExtra(PlayerActivity.EXTRA_PATH, back.absolutePath)
+                .putExtra(PlayerActivity.EXTRA_PATH2, front.absolutePath)
+        )
     }
 
     override fun onResume() {

@@ -13,9 +13,16 @@
         android:text="Tippen = abspielen · lange drücken = einzeln löschen" />
 
     <Button
+        android:id="@+id/dualPlay"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Rück + Front zusammen abspielen" />
+
+    <Button
         android:id="@+id/deleteAll"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
         android:text="Alle Aufnahmen löschen" />
 
     <FrameLayout
