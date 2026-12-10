@@ -3,6 +3,9 @@ package com.notfallrecorder
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
@@ -13,28 +16,31 @@ import com.notfallrecorder.databinding.ActivityMainBinding
 class MainActivity : AppCompatActivity() {
 
     private lateinit var b: ActivityMainBinding
-    private lateinit var prefs: Prefs
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
-        prefs = Prefs(this)
-
-        b.botToken.setText(prefs.botToken)
-        b.chatId.setText(prefs.chatId)
-        b.segment.setText(prefs.segmentSeconds.toString())
-
-        b.save.setOnClickListener {
-            prefs.botToken = b.botToken.text.toString().trim()
-            prefs.chatId = b.chatId.text.toString().trim()
-            prefs.segmentSeconds =
-                b.segment.text.toString().toIntOrNull()?.coerceIn(5, 120) ?: 15
-            b.segment.setText(prefs.segmentSeconds.toString())
-            b.status.text = "Gespeichert."
-        }
 
         b.start.setOnClickListener { ensurePermissionsAndStart() }
+        b.recordings.setOnClickListener {
+            startActivity(Intent(this, RecordingsActivity::class.java))
+        }
+        b.settings.setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        b.addShortcut.setOnClickListener { addHomescreenShortcut() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val dual = CameraCapability.concurrentFrontBackSupported(this)
+        val facing = if (Prefs(this).cameraFacing == "front") "Frontkamera" else "Rückkamera"
+        b.capability.text =
+            "Aktive Kamera: $facing (eine Kamera).\n" +
+            "Gleichzeitig Front+Rück möglich: " +
+            (if (dual) "ja, von diesem Gerät unterstützt" else "nein, von diesem Gerät nicht unterstützt") +
+            ".\nTon wird mit aufgenommen und ist in der Wiedergabe hörbar."
     }
 
     private fun hasPerm(p: String): Boolean =
@@ -51,7 +57,7 @@ class MainActivity : AppCompatActivity() {
     private fun ensurePermissionsAndStart() {
         val missing = requiredPermissions().filter { !hasPerm(it) }
         if (missing.isEmpty()) {
-            startRecording()
+            startActivity(Intent(this, RecordingActivity::class.java))
         } else {
             ActivityCompat.requestPermissions(this, missing.toTypedArray(), REQ_PERMS)
         }
@@ -64,16 +70,31 @@ class MainActivity : AppCompatActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQ_PERMS) return
-        // POST_NOTIFICATIONS ist optional; Kamera + Mikro sind Pflicht.
         if (hasPerm(Manifest.permission.CAMERA) && hasPerm(Manifest.permission.RECORD_AUDIO)) {
-            startRecording()
+            startActivity(Intent(this, RecordingActivity::class.java))
         } else {
-            b.status.text = "Kamera- und Mikrofon-Berechtigung nötig – Aufnahme nicht möglich."
+            b.capability.text = "Kamera- und Mikrofon-Berechtigung nötig – Aufnahme nicht möglich."
         }
     }
 
-    private fun startRecording() {
-        startActivity(Intent(this, RecordingActivity::class.java))
+    private fun addHomescreenShortcut() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            b.capability.text = "Homescreen-Verknüpfung erst ab Android 8 möglich."
+            return
+        }
+        val sm = getSystemService(ShortcutManager::class.java)
+        if (sm == null || !sm.isRequestPinShortcutSupported) {
+            b.capability.text = "Dein Launcher unterstützt das Anheften von Verknüpfungen nicht."
+            return
+        }
+        val intent = Intent(this, StartActivity::class.java).setAction(Intent.ACTION_VIEW)
+        val shortcut = ShortcutInfo.Builder(this, "sofort_aufnahme")
+            .setShortLabel("Aufnahme")
+            .setLongLabel("Notfall-Aufnahme starten")
+            .setIcon(Icon.createWithResource(this, R.drawable.ic_launcher))
+            .setIntent(intent)
+            .build()
+        sm.requestPinShortcut(shortcut, null)
     }
 
     companion object {

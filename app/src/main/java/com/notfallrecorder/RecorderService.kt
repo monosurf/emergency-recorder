@@ -43,7 +43,13 @@ class RecorderService : LifecycleService() {
     private var segmentIndex = 0
     private val handler = Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
-    private val uploader by lazy { TelegramUploader(Prefs(this)) }
+    private val uploader by lazy { TelegramUploader(this) }
+
+    private fun cameraSelector(): CameraSelector =
+        if (Prefs(this).cameraFacing == "front")
+            CameraSelector.DEFAULT_FRONT_CAMERA
+        else
+            CameraSelector.DEFAULT_BACK_CAMERA
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
@@ -119,9 +125,7 @@ class RecorderService : LifecycleService() {
                     .build()
                 videoCapture = VideoCapture.withOutput(recorder)
                 provider.unbindAll()
-                provider.bindToLifecycle(
-                    this, CameraSelector.DEFAULT_BACK_CAMERA, videoCapture!!
-                )
+                provider.bindToLifecycle(this, cameraSelector(), videoCapture!!)
                 startNextSegment()
             } catch (e: Exception) {
                 Log.e(TAG, "Kamera-Bind fehlgeschlagen", e)
@@ -134,7 +138,7 @@ class RecorderService : LifecycleService() {
         if (!running) return
         val vc = videoCapture ?: return
         val segSeconds = Prefs(this).segmentSeconds
-        val file = File(cacheDir, "seg_${System.currentTimeMillis()}_${segmentIndex++}.mp4")
+        val file = RecordingStore.newFile(this, segmentIndex++)
         val options = FileOutputOptions.Builder(file).build()
 
         var pending = vc.output.prepareRecording(this, options)

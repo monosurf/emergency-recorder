@@ -1,5 +1,6 @@
 package com.notfallrecorder
 
+import android.content.Context
 import android.util.Log
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -11,10 +12,11 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Lädt fertige Clips sofort per Telegram-Bot-API hoch (sendVideo).
- * Uploads laufen seriell in einem eigenen Thread, damit die Aufnahme nicht blockiert.
+ * Lädt fertige Clips per Telegram-Bot-API hoch (sendVideo).
+ * Die lokale Datei bleibt erhalten (In-App-Wiedergabe), wird also nicht gelöscht.
+ * Versand erfolgt optional "silent" (ohne Benachrichtigungston beim Empfänger).
  */
-class TelegramUploader(private val prefs: Prefs) {
+class TelegramUploader(private val context: Context) {
 
     private val exec = Executors.newSingleThreadExecutor()
     private val client = OkHttpClient.Builder()
@@ -28,10 +30,11 @@ class TelegramUploader(private val prefs: Prefs) {
     }
 
     private fun uploadWithRetry(file: File) {
+        val prefs = Prefs(context)
         val token = prefs.botToken
         val chatId = prefs.chatId
         if (token.isBlank() || chatId.isBlank()) {
-            Log.w(TAG, "Kein Telegram-Token/Chat konfiguriert – behalte ${file.name}")
+            Log.i(TAG, "Kein Telegram-Ziel konfiguriert – Clip bleibt lokal.")
             return
         }
         if (!file.exists() || file.length() == 0L) return
@@ -44,6 +47,7 @@ class TelegramUploader(private val prefs: Prefs) {
                     .setType(MultipartBody.FORM)
                     .addFormDataPart("chat_id", chatId)
                     .addFormDataPart("supports_streaming", "true")
+                    .addFormDataPart("disable_notification", prefs.silentSend.toString())
                     .addFormDataPart(
                         "video", file.name,
                         file.asRequestBody("video/mp4".toMediaType())
@@ -55,7 +59,6 @@ class TelegramUploader(private val prefs: Prefs) {
                     .build()
                 client.newCall(req).execute().use { resp ->
                     if (resp.isSuccessful) {
-                        file.delete()
                         Log.i(TAG, "Hochgeladen: ${file.name}")
                         return
                     }
@@ -66,7 +69,7 @@ class TelegramUploader(private val prefs: Prefs) {
             }
             try { Thread.sleep(2000L * attempt) } catch (_: InterruptedException) { return }
         }
-        Log.w(TAG, "Upload endgültig fehlgeschlagen – behalte ${file.name} für späteren Versuch")
+        Log.w(TAG, "Upload endgültig fehlgeschlagen – Clip bleibt lokal: ${file.name}")
     }
 
     companion object {

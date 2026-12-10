@@ -1,0 +1,88 @@
+package com.notfallrecorder
+
+import android.os.Bundle
+import android.text.InputType
+import android.view.View
+import android.widget.EditText
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import com.notfallrecorder.databinding.ActivitySettingsBinding
+
+/**
+ * Einstellungen inkl. Telegram-Ziel. Ist ein App-Passwort gesetzt, wird der
+ * Inhalt erst nach korrekter Eingabe sichtbar. Das Starten einer Aufnahme
+ * braucht KEIN Passwort – nur das Einsehen/Ändern des Ziels.
+ */
+class SettingsActivity : AppCompatActivity() {
+
+    private lateinit var b: ActivitySettingsBinding
+    private lateinit var prefs: Prefs
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        b = ActivitySettingsBinding.inflate(layoutInflater)
+        setContentView(b.root)
+        prefs = Prefs(this)
+
+        if (prefs.hasPassword) {
+            b.content.visibility = View.GONE
+            promptPassword()
+        } else {
+            unlock()
+        }
+    }
+
+    private fun promptPassword() {
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Passwort")
+            .setMessage("Die Einstellungen sind geschützt.")
+            .setView(input)
+            .setCancelable(false)
+            .setPositiveButton("Entsperren") { _, _ ->
+                if (prefs.checkPassword(input.text.toString())) {
+                    unlock()
+                } else {
+                    Toast.makeText(this, "Falsches Passwort.", Toast.LENGTH_SHORT).show()
+                    finish()
+                }
+            }
+            .setNegativeButton("Abbrechen") { _, _ -> finish() }
+            .show()
+    }
+
+    private fun unlock() {
+        b.content.visibility = View.VISIBLE
+
+        b.botToken.setText(prefs.botToken)
+        b.chatId.setText(prefs.chatId)
+        b.segment.setText(prefs.segmentSeconds.toString())
+        b.cbSilent.isChecked = prefs.silentSend
+        if (prefs.cameraFacing == "front") b.rbFront.isChecked = true else b.rbBack.isChecked = true
+        b.passwordState.text =
+            if (prefs.hasPassword) "Passwort ist gesetzt." else "Kein Passwort gesetzt."
+
+        b.save.setOnClickListener {
+            prefs.botToken = b.botToken.text.toString().trim()
+            prefs.chatId = b.chatId.text.toString().trim()
+            prefs.segmentSeconds =
+                b.segment.text.toString().toIntOrNull()?.coerceIn(5, 120) ?: 15
+            prefs.cameraFacing = if (b.rbFront.isChecked) "front" else "back"
+            prefs.silentSend = b.cbSilent.isChecked
+            b.segment.setText(prefs.segmentSeconds.toString())
+            Toast.makeText(this, "Gespeichert.", Toast.LENGTH_SHORT).show()
+        }
+
+        b.setPassword.setOnClickListener {
+            val pw = b.newPassword.text.toString()
+            prefs.setPassword(pw)
+            b.newPassword.setText("")
+            b.passwordState.text =
+                if (prefs.hasPassword) "Passwort gesetzt." else "Passwort entfernt."
+            Toast.makeText(this, b.passwordState.text, Toast.LENGTH_SHORT).show()
+        }
+    }
+}
