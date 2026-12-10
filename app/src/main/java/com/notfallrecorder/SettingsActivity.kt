@@ -61,7 +61,11 @@ class SettingsActivity : AppCompatActivity() {
         b.chatId.setText(prefs.chatId)
         b.segment.setText(prefs.segmentSeconds.toString())
         b.cbSilent.isChecked = prefs.silentSend
-        if (prefs.cameraFacing == "front") b.rbFront.isChecked = true else b.rbBack.isChecked = true
+        when (prefs.cameraFacing) {
+            "front" -> b.rbFront.isChecked = true
+            "both" -> b.rbBoth.isChecked = true
+            else -> b.rbBack.isChecked = true
+        }
         b.passwordState.text =
             if (prefs.hasPassword) "Passwort ist gesetzt." else "Kein Passwort gesetzt."
 
@@ -70,7 +74,11 @@ class SettingsActivity : AppCompatActivity() {
             prefs.chatId = b.chatId.text.toString().trim()
             prefs.segmentSeconds =
                 b.segment.text.toString().toIntOrNull()?.coerceIn(5, 120) ?: 15
-            prefs.cameraFacing = if (b.rbFront.isChecked) "front" else "back"
+            prefs.cameraFacing = when {
+                b.rbFront.isChecked -> "front"
+                b.rbBoth.isChecked -> "both"
+                else -> "back"
+            }
             prefs.silentSend = b.cbSilent.isChecked
             b.segment.setText(prefs.segmentSeconds.toString())
             Toast.makeText(this, "Gespeichert.", Toast.LENGTH_SHORT).show()

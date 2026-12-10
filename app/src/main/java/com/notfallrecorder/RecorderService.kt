@@ -25,28 +25,41 @@ import androidx.camera.video.VideoRecordEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
-import java.io.File
 
 /**
  * Foreground-Service, der Kamera + Mikrofon in kurzen Segmenten aufnimmt und
- * jedes fertige Segment sofort per Telegram hochlädt.
+ * jedes fertige Segment lokal speichert sowie (falls konfiguriert) per Telegram hochlädt.
+ *
+ * Kameramodus (Prefs.cameraFacing): "back", "front" oder "both".
+ * "both" = abwechselnde Clips (Rück, Front, Rück, ...), da CameraX nicht zwei
+ * Videospuren gleichzeitig aufnehmen kann. Echte Gleichzeitigkeit bräuchte eine
+ * Camera2-Implementierung und Hardware-Unterstützung.
  *
  * Hinweis: Android erzwingt bei diesem Service-Typ eine sichtbare Benachrichtigung,
  * und ab Android 12 zeigt das System einen grünen Kamera-/Mikrofon-Indikator.
- * Das ist beabsichtigt und lässt sich nicht abschalten.
  */
 class RecorderService : LifecycleService() {
 
+    private var provider: ProcessCameraProvider? = null
     private var videoCapture: VideoCapture<Recorder>? = null
     private var activeRecording: Recording? = null
     private var running = false
     private var segmentIndex = 0
+    private var bothNextBack = true
     private val handler = Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
     private val uploader by lazy { TelegramUploader(this) }
 
-    private fun cameraSelector(): CameraSelector =
-        if (Prefs(this).cameraFacing == "front")
+    private fun currentFacing(): String = Prefs(this).cameraFacing
+
+    private fun activeFacingTag(): String = when (currentFacing()) {
+        "front" -> "front"
+        "both" -> if (bothNextBack) "back" else "front"
+        else -> "back"
+    }
+
+    private fun currentSelector(): CameraSelector =
+        if (activeFacingTag() == "front")
             CameraSelector.DEFAULT_FRONT_CAMERA
         else
             CameraSelector.DEFAULT_BACK_CAMERA
@@ -115,7 +128,7 @@ class RecorderService : LifecycleService() {
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
             try {
-                val provider = future.get()
+                provider = future.get()
                 val recorder = Recorder.Builder()
                     .setQualitySelector(
                         QualitySelector.fromOrderedList(
@@ -124,8 +137,7 @@ class RecorderService : LifecycleService() {
                     )
                     .build()
                 videoCapture = VideoCapture.withOutput(recorder)
-                provider.unbindAll()
-                provider.bindToLifecycle(this, cameraSelector(), videoCapture!!)
+                bindCamera()
                 startNextSegment()
             } catch (e: Exception) {
                 Log.e(TAG, "Kamera-Bind fehlgeschlagen", e)
@@ -134,11 +146,18 @@ class RecorderService : LifecycleService() {
         }, ContextCompat.getMainExecutor(this))
     }
 
+    private fun bindCamera() {
+        val p = provider ?: return
+        val vc = videoCapture ?: return
+        p.unbindAll()
+        p.bindToLifecycle(this, currentSelector(), vc)
+    }
+
     private fun startNextSegment() {
         if (!running) return
         val vc = videoCapture ?: return
         val segSeconds = Prefs(this).segmentSeconds
-        val file = RecordingStore.newFile(this, segmentIndex++)
+        val file = RecordingStore.newFile(this, segmentIndex++, activeFacingTag())
         val options = FileOutputOptions.Builder(file).build()
 
         var pending = vc.output.prepareRecording(this, options)
@@ -153,7 +172,13 @@ class RecorderService : LifecycleService() {
 
                 is VideoRecordEvent.Finalize -> {
                     uploader.enqueue(file)
-                    if (running) startNextSegment()
+                    if (running) {
+                        if (currentFacing() == "both") {
+                            bothNextBack = !bothNextBack
+                            bindCamera()
+                        }
+                        startNextSegment()
+                    }
                 }
             }
         }
@@ -174,7 +199,7 @@ class RecorderService : LifecycleService() {
         activeRecording?.stop()
         activeRecording = null
         try {
-            ProcessCameraProvider.getInstance(this).get().unbindAll()
+            provider?.unbindAll()
         } catch (_: Exception) {
         }
         wakeLock?.let { if (it.isHeld) it.release() }

@@ -35,11 +35,15 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         val dual = CameraCapability.concurrentFrontBackSupported(this)
-        val facing = if (Prefs(this).cameraFacing == "front") "Frontkamera" else "Rückkamera"
+        val mode = when (Prefs(this).cameraFacing) {
+            "front" -> "Frontkamera"
+            "both" -> "Beide (abwechselnd: Rück-, dann Front-Clip)"
+            else -> "Rückkamera"
+        }
         b.capability.text =
-            "Aktive Kamera: $facing (eine Kamera).\n" +
-            "Gleichzeitig Front+Rück möglich: " +
-            (if (dual) "ja, von diesem Gerät unterstützt" else "nein, von diesem Gerät nicht unterstützt") +
+            "Kameramodus: $mode.\n" +
+            "Echte gleichzeitige Front+Rück-Aufnahme von diesem Gerät: " +
+            (if (dual) "hardwareseitig möglich" else "nicht unterstützt") +
             ".\nTon wird mit aufgenommen und ist in der Wiedergabe hörbar."
     }
 
