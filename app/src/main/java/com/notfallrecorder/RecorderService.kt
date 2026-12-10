@@ -129,31 +129,44 @@ class RecorderService : LifecycleService() {
         future.addListener({
             try {
                 provider = future.get()
-                val recorder = Recorder.Builder()
-                    .setQualitySelector(
-                        QualitySelector.fromOrderedList(
-                            listOf(Quality.HD, Quality.SD, Quality.LOWEST)
-                        )
-                    )
-                    .build()
-                videoCapture = VideoCapture.withOutput(recorder)
-                bindCamera()
-                startNextSegment()
+                bindAndRecord()
             } catch (e: Exception) {
-                Log.e(TAG, "Kamera-Bind fehlgeschlagen", e)
+                Log.e(TAG, "Kamera-Init fehlgeschlagen", e)
                 stopEverything()
             }
         }, ContextCompat.getMainExecutor(this))
     }
 
-    private fun bindCamera() {
+    /** Baut VideoCapture für die aktuell gewählte Kamera neu, bindet und nimmt ein Segment auf. */
+    private fun bindAndRecord() {
+        if (!running) return
         val p = provider ?: return
-        val vc = videoCapture ?: return
-        p.unbindAll()
-        p.bindToLifecycle(this, currentSelector(), vc)
+        try {
+            val recorder = Recorder.Builder()
+                .setQualitySelector(
+                    QualitySelector.fromOrderedList(
+                        listOf(Quality.HD, Quality.SD, Quality.LOWEST)
+                    )
+                )
+                .build()
+            videoCapture = VideoCapture.withOutput(recorder)
+            p.unbindAll()
+            p.bindToLifecycle(this, currentSelector(), videoCapture!!)
+        } catch (e: Exception) {
+            Log.e(TAG, "Kamera-Bind fehlgeschlagen (${activeFacingTag()})", e)
+            // Im Beide-Modus die nicht verfügbare Kamera überspringen und weitermachen.
+            if (currentFacing() == "both" && running) {
+                bothNextBack = !bothNextBack
+                handler.postDelayed({ bindAndRecord() }, SWITCH_DELAY_MS)
+            } else {
+                stopEverything()
+            }
+            return
+        }
+        recordOneSegment()
     }
 
-    private fun startNextSegment() {
+    private fun recordOneSegment() {
         if (!running) return
         val vc = videoCapture ?: return
         val segSeconds = Prefs(this).segmentSeconds
@@ -175,9 +188,11 @@ class RecorderService : LifecycleService() {
                     if (running) {
                         if (currentFacing() == "both") {
                             bothNextBack = !bothNextBack
-                            bindCamera()
+                            // kurze Pause, damit die alte Kamera freigegeben wird
+                            handler.postDelayed({ bindAndRecord() }, SWITCH_DELAY_MS)
+                        } else {
+                            recordOneSegment()
                         }
-                        startNextSegment()
                     }
                 }
             }
@@ -219,5 +234,6 @@ class RecorderService : LifecycleService() {
         private const val CHANNEL_ID = "recorder"
         private const val NOTIF_ID = 1
         private const val TAG = "RecorderService"
+        private const val SWITCH_DELAY_MS = 400L
     }
 }
