@@ -97,5 +97,18 @@ class SettingsActivity : AppCompatActivity() {
         b.setPattern.setOnClickListener {
             startActivity(Intent(this, PatternSetupActivity::class.java))
         }
+
+        b.appDefault.setOnClickListener { setAppearance("default") }
+        b.appShield.setOnClickListener { setAppearance("shield") }
+        b.appAlert.setOnClickListener { setAppearance("alert") }
+    }
+
+    private fun setAppearance(which: String) {
+        prefs.appearance = which
+        AppearanceManager.apply(this, which)
+        Toast.makeText(
+            this, "Icon/Name geändert. Der Startbildschirm aktualisiert sich evtl. erst nach kurzer Zeit.",
+            Toast.LENGTH_LONG
+        ).show()
     }
 }

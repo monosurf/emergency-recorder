@@ -140,5 +140,38 @@
             android:layout_marginTop="16dp"
             android:text="Klopfmuster für App-Zugang festlegen" />
 
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="24dp"
+            android:layout_marginBottom="16dp"
+            android:background="#33000000" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="App-Icon &amp; Name (bleibt als Recorder erkennbar)" />
+
+        <Button
+            android:id="@+id/appDefault"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Notfall-Recorder (roter Punkt)" />
+
+        <Button
+            android:id="@+id/appShield"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Recorder (Schild)" />
+
+        <Button
+            android:id="@+id/appAlert"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="SOS-Recorder (Warn-Dreieck)" />
+
     </LinearLayout>
 </ScrollView>

@@ -37,6 +37,11 @@ class Prefs(context: Context) {
     val hasTapPattern: Boolean
         get() = tapPattern.isNotEmpty()
 
+    /** Launcher-Erscheinung: "default" / "shield" / "alert". */
+    var appearance: String
+        get() = sp.getString("appearance", "default") ?: "default"
+        set(v) { sp.edit().putString("appearance", v).apply() }
+
     // --- App-Passwort (schützt die Einstellungen / das Telegram-Ziel) ---
 
     private var passwordSalt: String
