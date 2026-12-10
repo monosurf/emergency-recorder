@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Notfall-Recorder</string>
+    <string name="intro">Startet eine offene Notfall-Aufnahme (Kamera + Mikrofon) und sichert jeden Clip sofort per Telegram weg. Trage zuerst Bot-Token und Chat-ID ein.</string>
+    <string name="hint_indicators">Hinweis: Android zeigt während der Aufnahme eine dauerhafte Benachrichtigung und (ab Android 12) einen grünen Kamera-/Mikrofon-Punkt. Das ist Systemverhalten und nicht abschaltbar.</string>
+</resources>

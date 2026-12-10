@@ -1,0 +1,194 @@
+package com.notfallrecorder
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.util.Log
+import androidx.camera.core.CameraSelector
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.video.FileOutputOptions
+import androidx.camera.video.Quality
+import androidx.camera.video.QualitySelector
+import androidx.camera.video.Recorder
+import androidx.camera.video.Recording
+import androidx.camera.video.VideoCapture
+import androidx.camera.video.VideoRecordEvent
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleService
+import java.io.File
+
+/**
+ * Foreground-Service, der Kamera + Mikrofon in kurzen Segmenten aufnimmt und
+ * jedes fertige Segment sofort per Telegram hochlädt.
+ *
+ * Hinweis: Android erzwingt bei diesem Service-Typ eine sichtbare Benachrichtigung,
+ * und ab Android 12 zeigt das System einen grünen Kamera-/Mikrofon-Indikator.
+ * Das ist beabsichtigt und lässt sich nicht abschalten.
+ */
+class RecorderService : LifecycleService() {
+
+    private var videoCapture: VideoCapture<Recorder>? = null
+    private var activeRecording: Recording? = null
+    private var running = false
+    private var segmentIndex = 0
+    private val handler = Handler(Looper.getMainLooper())
+    private var wakeLock: PowerManager.WakeLock? = null
+    private val uploader by lazy { TelegramUploader(Prefs(this)) }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopEverything()
+                return START_NOT_STICKY
+            }
+            else -> startForegroundAndRecord()
+        }
+        return START_STICKY
+    }
+
+    private fun startForegroundAndRecord() {
+        if (running) return
+        running = true
+        startAsForeground()
+        acquireWakeLock()
+        startCamera()
+    }
+
+    private fun startAsForeground() {
+        val nm = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID, "Notfall-Aufnahme", NotificationManager.IMPORTANCE_LOW
+                )
+            )
+        }
+        val stopIntent = PendingIntent.getService(
+            this, 0,
+            Intent(this, RecorderService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val notif: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("Notfall-Aufnahme läuft")
+            .setContentText("Kamera und Mikrofon werden aufgezeichnet.")
+            .setSmallIcon(android.R.drawable.presence_video_online)
+            .setOngoing(true)
+            .addAction(0, "Stopp", stopIntent)
+            .build()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIF_ID, notif,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            )
+        } else {
+            startForeground(NOTIF_ID, notif)
+        }
+    }
+
+    private fun acquireWakeLock() {
+        val pm = getSystemService(PowerManager::class.java)
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "notfall:rec").apply {
+            acquire(60 * 60 * 1000L) // max. 1 Stunde Schutzlaufzeit
+        }
+    }
+
+    private fun startCamera() {
+        val future = ProcessCameraProvider.getInstance(this)
+        future.addListener({
+            try {
+                val provider = future.get()
+                val recorder = Recorder.Builder()
+                    .setQualitySelector(
+                        QualitySelector.fromOrderedList(
+                            listOf(Quality.HD, Quality.SD, Quality.LOWEST)
+                        )
+                    )
+                    .build()
+                videoCapture = VideoCapture.withOutput(recorder)
+                provider.unbindAll()
+                provider.bindToLifecycle(
+                    this, CameraSelector.DEFAULT_BACK_CAMERA, videoCapture!!
+                )
+                startNextSegment()
+            } catch (e: Exception) {
+                Log.e(TAG, "Kamera-Bind fehlgeschlagen", e)
+                stopEverything()
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun startNextSegment() {
+        if (!running) return
+        val vc = videoCapture ?: return
+        val segSeconds = Prefs(this).segmentSeconds
+        val file = File(cacheDir, "seg_${System.currentTimeMillis()}_${segmentIndex++}.mp4")
+        val options = FileOutputOptions.Builder(file).build()
+
+        var pending = vc.output.prepareRecording(this, options)
+        if (hasAudioPermission()) {
+            pending = pending.withAudioEnabled()
+        }
+
+        activeRecording = pending.start(ContextCompat.getMainExecutor(this)) { event ->
+            when (event) {
+                is VideoRecordEvent.Start ->
+                    handler.postDelayed({ rollSegment() }, segSeconds * 1000L)
+
+                is VideoRecordEvent.Finalize -> {
+                    uploader.enqueue(file)
+                    if (running) startNextSegment()
+                }
+            }
+        }
+    }
+
+    private fun rollSegment() {
+        activeRecording?.stop()
+        activeRecording = null
+    }
+
+    private fun hasAudioPermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private fun stopEverything() {
+        running = false
+        handler.removeCallbacksAndMessages(null)
+        activeRecording?.stop()
+        activeRecording = null
+        try {
+            ProcessCameraProvider.getInstance(this).get().unbindAll()
+        } catch (_: Exception) {
+        }
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (running) stopEverything()
+    }
+
+    companion object {
+        const val ACTION_START = "com.notfallrecorder.START"
+        const val ACTION_STOP = "com.notfallrecorder.STOP"
+        private const val CHANNEL_ID = "recorder"
+        private const val NOTIF_ID = 1
+        private const val TAG = "RecorderService"
+    }
+}
