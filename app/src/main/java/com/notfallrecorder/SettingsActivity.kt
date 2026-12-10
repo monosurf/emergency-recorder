@@ -101,6 +101,44 @@ class SettingsActivity : AppCompatActivity() {
         b.appDefault.setOnClickListener { setAppearance("default") }
         b.appShield.setOnClickListener { setAppearance("shield") }
         b.appAlert.setOnClickListener { setAppearance("alert") }
+
+        b.shareConfig.setOnClickListener { shareConfig() }
+        b.importConfig.setOnClickListener { importConfig() }
+    }
+
+    private fun shareConfig() {
+        val t = b.botToken.text.toString().trim()
+        val c = b.chatId.text.toString().trim()
+        if (t.isEmpty() || c.isEmpty()) {
+            Toast.makeText(this, "Erst Bot-Token und Chat-ID eintragen.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val code = ConfigShare.encode(t, c)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, code)
+        }
+        startActivity(Intent.createChooser(send, "Gemeinsame Konfiguration teilen"))
+    }
+
+    private fun importConfig() {
+        val input = EditText(this).apply { hint = "Code hier einfügen" }
+        AlertDialog.Builder(this)
+            .setTitle("Konfiguration importieren")
+            .setMessage("Füge den geteilten Code ein:")
+            .setView(input)
+            .setPositiveButton("Übernehmen") { _, _ ->
+                val r = ConfigShare.decode(input.text.toString())
+                if (r == null) {
+                    Toast.makeText(this, "Ungültiger Code.", Toast.LENGTH_SHORT).show()
+                } else {
+                    b.botToken.setText(r.first)
+                    b.chatId.setText(r.second)
+                    Toast.makeText(this, "Übernommen – bitte noch „Speichern" drücken.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("Abbrechen", null)
+            .show()
     }
 
     private fun setAppearance(which: String) {

@@ -46,6 +46,27 @@
             android:text="Stumm senden (ohne Benachrichtigungston)" />
 
         <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textSize="12sp"
+            android:text="Gemeinsamer Kanal: Einer richtet Bot + Kanal ein und teilt den Code, die anderen importieren ihn." />
+
+        <Button
+            android:id="@+id/shareConfig"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Konfiguration teilen (Code erzeugen)" />
+
+        <Button
+            android:id="@+id/importConfig"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Konfiguration importieren (Code einfügen)" />
+
+        <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:paddingTop="12dp"
