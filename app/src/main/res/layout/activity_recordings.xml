@@ -19,6 +19,13 @@
         android:text="Rück + Front zusammen abspielen" />
 
     <Button
+        android:id="@+id/backupAll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Jetzt alle an Telegram sichern" />
+
+    <Button
         android:id="@+id/deleteAll"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

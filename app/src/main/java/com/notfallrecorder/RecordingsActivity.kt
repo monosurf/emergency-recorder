@@ -9,14 +9,16 @@ import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import com.notfallrecorder.databinding.ActivityRecordingsBinding
 import java.io.File
 
-/** Liste aller lokal gespeicherten Clips; abspielen, einzeln oder alle löschen. */
+/** Liste aller lokal gespeicherten Clips; abspielen, teilen, löschen, Telegram-Backup. */
 class RecordingsActivity : AppCompatActivity() {
 
     private lateinit var b: ActivityRecordingsBinding
     private var files: List<File> = emptyList()
+    private val uploader by lazy { TelegramUploader(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,13 +35,54 @@ class RecordingsActivity : AppCompatActivity() {
 
         b.list.setOnItemLongClickListener { _, _, pos, _ ->
             val f = files.getOrNull(pos) ?: return@setOnItemLongClickListener true
-            confirmDeleteOne(f)
+            showItemMenu(f)
             true
         }
 
         b.deleteAll.setOnClickListener { confirmDeleteAll() }
-
         b.dualPlay.setOnClickListener { playBothCameras() }
+        b.backupAll.setOnClickListener { backupAll() }
+    }
+
+    private fun showItemMenu(f: File) {
+        AlertDialog.Builder(this)
+            .setItems(arrayOf("Teilen", "Löschen")) { _, which ->
+                when (which) {
+                    0 -> shareOne(f)
+                    1 -> confirmDeleteOne(f)
+                }
+            }
+            .show()
+    }
+
+    private fun shareOne(f: File) {
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", f)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "video/mp4"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "Video teilen"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Teilen fehlgeschlagen.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun backupAll() {
+        val prefs = Prefs(this)
+        if (prefs.botToken.isBlank() || prefs.chatId.isBlank()) {
+            Toast.makeText(
+                this, "Erst Telegram in den Einstellungen eintragen.", Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        if (files.isEmpty()) {
+            Toast.makeText(this, "Keine Aufnahmen.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        files.forEach { uploader.enqueue(it) }
+        Toast.makeText(this, "${files.size} Clip(s) werden an Telegram gesendet.", Toast.LENGTH_SHORT).show()
     }
 
     private fun playBothCameras() {
