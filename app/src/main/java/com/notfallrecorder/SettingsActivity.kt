@@ -134,7 +134,7 @@ class SettingsActivity : AppCompatActivity() {
                 } else {
                     b.botToken.setText(r.first)
                     b.chatId.setText(r.second)
-                    Toast.makeText(this, "Übernommen – bitte noch „Speichern" drücken.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Uebernommen - bitte noch Speichern druecken.", Toast.LENGTH_LONG).show()
                 }
             }
             .setNegativeButton("Abbrechen", null)
