@@ -133,5 +133,12 @@
             android:paddingTop="8dp"
             android:textStyle="italic" />
 
+        <Button
+            android:id="@+id/setPattern"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Klopfmuster für App-Zugang festlegen" />
+
     </LinearLayout>
 </ScrollView>

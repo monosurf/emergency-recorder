@@ -1,5 +1,6 @@
 package com.notfallrecorder
 
+import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
@@ -91,6 +92,10 @@ class SettingsActivity : AppCompatActivity() {
             b.passwordState.text =
                 if (prefs.hasPassword) "Passwort gesetzt." else "Passwort entfernt."
             Toast.makeText(this, b.passwordState.text, Toast.LENGTH_SHORT).show()
+        }
+
+        b.setPattern.setOnClickListener {
+            startActivity(Intent(this, PatternSetupActivity::class.java))
         }
     }
 }

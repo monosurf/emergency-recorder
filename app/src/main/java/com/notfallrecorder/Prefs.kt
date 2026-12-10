@@ -29,6 +29,14 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("silent_send", true)
         set(v) { sp.edit().putBoolean("silent_send", v).apply() }
 
+    /** Geheimes Tipp-Muster (Zonenfolge als CSV, z.B. "0,0,3"); leer = keins. */
+    var tapPattern: String
+        get() = sp.getString("tap_pattern", "") ?: ""
+        set(v) { sp.edit().putString("tap_pattern", v).apply() }
+
+    val hasTapPattern: Boolean
+        get() = tapPattern.isNotEmpty()
+
     // --- App-Passwort (schützt die Einstellungen / das Telegram-Ziel) ---
 
     private var passwordSalt: String

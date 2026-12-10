@@ -59,6 +59,7 @@ class TelegramUploader(private val context: Context) {
                     .build()
                 client.newCall(req).execute().use { resp ->
                     if (resp.isSuccessful) {
+                        SentLog.markSent(context, file.name)
                         Log.i(TAG, "Hochgeladen: ${file.name}")
                         return
                     }
